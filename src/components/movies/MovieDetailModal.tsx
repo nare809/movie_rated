@@ -590,7 +590,7 @@ const MovieDetailModal: React.FC<MovieDetailModalProps> = ({ movieId, mediaType 
           </div>
 
           {/* RIGHT COLUMN - SIDEBAR (REVIEWS) */}
-          <div className="w-full lg:w-[350px] flex flex-col h-auto border-l border-black/10 dark:border-white/10 lg:border-none">
+          <div className="relative z-10 w-full lg:w-[350px] flex flex-col h-auto border-l border-black/10 dark:border-white/10 lg:border-none">
              <div className="p-6 shrink-0">
                 <h3 className="text-foreground font-bold text-lg">User Reviews</h3>
                 <div className="text-muted-foreground text-xs mb-3">{reviews?.results.length || 0} Reviews</div>
@@ -620,14 +620,16 @@ const MovieDetailModal: React.FC<MovieDetailModalProps> = ({ movieId, mediaType 
                 {/* Tabs */}
                 <div className="flex gap-2 mb-2">
                    <button 
+                       type="button"
                        onClick={() => setReviewSort('Newest')}
-                       className={`text-[10px] font-bold px-3 py-1 rounded-full transition-colors ${reviewSort === 'Newest' ? 'bg-primary text-primary-foreground' : 'bg-secondary text-muted-foreground hover:bg-accent'}`}
+                       className={`text-xs font-bold px-3.5 py-1.5 rounded-full transition-colors ${reviewSort === 'Newest' ? 'bg-primary text-primary-foreground shadow-md' : 'bg-secondary text-white/80 hover:bg-accent hover:text-white'}`}
                    >
                        Newest
                    </button>
                    <button 
+                       type="button"
                        onClick={() => setReviewSort('Commented')}
-                       className={`text-[10px] font-bold px-3 py-1 rounded-full transition-colors ${reviewSort === 'Commented' ? 'bg-primary text-primary-foreground' : 'bg-secondary text-muted-foreground hover:bg-accent'}`}
+                       className={`text-xs font-bold px-3.5 py-1.5 rounded-full transition-colors ${reviewSort === 'Commented' ? 'bg-primary text-primary-foreground shadow-md' : 'bg-secondary text-white/80 hover:bg-accent hover:text-white'}`}
                    >
                        Commented
                    </button>
