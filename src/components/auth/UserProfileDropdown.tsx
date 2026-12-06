@@ -103,6 +103,19 @@ const UserProfileDropdown: FC<UserProfileDropdownProps> = ({ onEditProfile }) =>
                     <div className="mb-2">
                         <div className="px-3 py-2 text-muted-foreground text-xs font-medium">Your activity</div>
                         <button 
+                            onClick={() => { setIsOpen(false); navigate('/dashboard'); }}
+                            className="w-full text-left px-3 py-2 text-rose-500 font-extrabold text-sm hover:bg-secondary rounded-lg transition-colors flex items-center justify-between"
+                        >
+                            <span>User Dashboard</span>
+                            <span className="text-[10px] bg-rose-500/20 text-rose-400 px-1.5 py-0.5 rounded-full uppercase">New</span>
+                        </button>
+                        <button 
+                            onClick={() => { setIsOpen(false); navigate('/my-history'); }}
+                            className="w-full text-left px-3 py-2 text-foreground font-bold text-sm hover:bg-secondary rounded-lg transition-colors"
+                        >
+                            Watch History
+                        </button>
+                        <button 
                             onClick={() => { setIsOpen(false); navigate('/my-favourites'); }}
                             className="w-full text-left px-3 py-2 text-foreground font-bold text-sm hover:bg-secondary rounded-lg transition-colors"
                         >

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { X, Plus, ThumbsUp, Sparkles, Play, Star, ChevronDown, Calendar, ArrowUpRight, Heart } from 'lucide-react'; // Using Lucide icons to match
+import { X, Plus, ThumbsUp, Sparkles, Play, Star, ChevronDown, Calendar, ArrowUpRight, Heart, CheckCircle2 } from 'lucide-react'; // Using Lucide icons to match
 import { getMediaDetails, getMediaCredits, getTVSeasonDetails, getSimilarMedia, getMediaReviews } from '../../api/tmdb';
 import type { MediaItem, Review } from '../../api/tmdb';
 import Loader from '../common/Loader';
@@ -8,6 +8,7 @@ import { useAuth } from '../../context/AuthContext';
 import { UserService } from '../../services/userService';
 import { useNavigate } from 'react-router-dom';
 import { slugify } from '../../utils/slug';
+import { useUserLibrary } from '../../hooks/useUserLibrary';
 
 import SEO from '../common/SEO';
 
@@ -47,15 +48,15 @@ interface MovieDetailModalProps {
   onClose: () => void;
 }
 
-import { useUserLibrary } from '../../hooks/useUserLibrary';
-
 const MovieDetailModal: React.FC<MovieDetailModalProps> = ({ movieId, mediaType = 'movie', onClose }) => {
   const navigate = useNavigate();
   const { user, openAlertModal } = useAuth();
-  const { isFavorite, isWatchlisted, addFavorite, removeFavorite, addWatchlist, removeWatchlist } = useUserLibrary();
+  const { isFavorite, isWatchlisted, isWatched, addFavorite, removeFavorite, addWatchlist, removeWatchlist, addWatched, removeWatched } = useUserLibrary();
 
-  const isFav = isFavorite(Number(movieId));
-  const isWatch = isWatchlisted(Number(movieId));
+  const numericId = Number(movieId);
+  const isFav = isFavorite(numericId);
+  const isWatch = isWatchlisted(numericId);
+  const watched = isWatched(numericId);
 
   const [userRating, setUserRating] = useState<number>(() => {
       const cached = localStorage.getItem('userRatings');
@@ -153,6 +154,20 @@ const MovieDetailModal: React.FC<MovieDetailModalProps> = ({ movieId, mediaType 
       localStorage.setItem('userRatings', JSON.stringify(ratings));
   };
 
+  const toggleWatched = async () => {
+    if (!movie) return;
+    const mediaItem: MediaItem = { ...movie, media_type: mediaType };
+    try {
+      if (watched) {
+        await removeWatched(numericId);
+      } else {
+        await addWatched(mediaItem, userRating || movie.vote_average);
+      }
+    } catch (error) {
+      console.error("Failed to update watched status", error);
+    }
+  };
+
   // Fetch Data
   const { data: movie, isLoading: loadingMovie, isError: isErrorMovie, error: movieError } = useQuery({
     queryKey: ['media', mediaType, movieId],
@@ -245,16 +260,28 @@ const MovieDetailModal: React.FC<MovieDetailModalProps> = ({ movieId, mediaType 
        {/* Modal Wrapper - Natural height, scroll parent is overlay */}
        <div 
          id="modal-content"
-         className="relative bg-background w-full max-w-6xl rounded-3xl shadow-2xl border border-black/10 dark:border-white/10 flex flex-col lg:flex-row my-4 lg:my-12 shrink-0"
+         className="relative bg-background/90 backdrop-blur-2xl w-full max-w-6xl rounded-3xl shadow-2xl border border-white/15 flex flex-col lg:flex-row my-4 lg:my-12 shrink-0 overflow-hidden"
          onClick={(e) => e.stopPropagation()}
        >
+          {/* Ambient Backdrop Banner */}
+          {movie.backdrop_path && (
+            <div className="absolute inset-x-0 top-0 h-56 sm:h-72 pointer-events-none overflow-hidden">
+              <img
+                src={`https://image.tmdb.org/t/p/w1280${movie.backdrop_path}`}
+                alt=""
+                className="w-full h-full object-cover opacity-30 blur-[2px] scale-105"
+              />
+              <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-background/70 to-background" />
+            </div>
+          )}
+
           {/* Close Button - Absolute Top Right */}
-          <button onClick={onClose} className="absolute top-4 right-4 z-50 bg-secondary text-foreground p-2 rounded-full hover:bg-primary hover:text-primary-foreground transition-colors border border-black/10 dark:border-white/10">
+          <button onClick={onClose} className="absolute top-4 right-4 z-50 bg-black/60 backdrop-blur-md text-white p-2 rounded-full hover:bg-indigo-600 transition-colors border border-white/15 shadow-lg">
              <X className="w-5 h-5" />
           </button>
           
           {/* LEFT COLUMN - MAIN CONTENT (Natural Height) */}
-          <div className="flex-1 p-4 lg:p-8">
+          <div className="relative z-10 flex-1 p-4 lg:p-8">
              
              {/* Header Section */}
              <div className="flex flex-col lg:flex-row gap-3 lg:gap-6 mb-4">
@@ -314,7 +341,7 @@ const MovieDetailModal: React.FC<MovieDetailModalProps> = ({ movieId, mediaType 
                    </div>
 
                    {/* Buttons Row */}
-                   <div className="flex gap-2 lg:gap-4 w-full">
+                   <div className="flex gap-2 lg:gap-3 w-full">
                       <button 
                         onClick={toggleFavorite}
                         className="flex-1 bg-secondary hover:bg-accent text-secondary-foreground h-[40px] lg:h-[50px] rounded-xl font-bold flex items-center justify-center gap-1.5 lg:gap-2 transition-all duration-300 border border-black/10 dark:border-white/10 hover:scale-105 active:scale-95 group"
@@ -330,11 +357,19 @@ const MovieDetailModal: React.FC<MovieDetailModalProps> = ({ movieId, mediaType 
                          <span className="text-xs lg:text-base group-hover:text-foreground">{isWatch ? 'Added' : 'List'}</span>
                       </button>
                       <button 
-                        onClick={handleWatch}
-                        className="relative z-50 cursor-pointer flex-1 bg-secondary hover:bg-accent text-secondary-foreground h-[40px] lg:h-[50px] rounded-xl font-bold flex items-center justify-center gap-1.5 lg:gap-2 transition-all duration-300 border border-black/10 dark:border-white/10 hover:scale-105 active:scale-95 group"
+                        type="button"
+                        onClick={toggleWatched}
+                        className="relative z-10 cursor-pointer flex-1 bg-secondary hover:bg-accent text-secondary-foreground h-[40px] lg:h-[50px] rounded-xl font-bold flex items-center justify-center gap-1.5 lg:gap-2 transition-all duration-300 border border-black/10 dark:border-white/10 hover:scale-105 active:scale-95 group"
                       >
-                         <Play className="w-4 h-4 lg:w-5 lg:h-5 transition-colors text-muted-foreground group-hover:text-primary fill-current" />
-                         <span className="text-xs lg:text-base group-hover:text-foreground">Watch</span>
+                         <CheckCircle2 className={`w-4 h-4 lg:w-5 lg:h-5 transition-colors ${watched ? 'text-emerald-500 fill-emerald-500/20' : 'text-muted-foreground group-hover:text-emerald-500'}`} />
+                         <span className="text-xs lg:text-base group-hover:text-foreground">{watched ? 'Watched' : 'Mark'}</span>
+                      </button>
+                      <button 
+                        onClick={handleWatch}
+                        className="relative z-50 cursor-pointer flex-1 bg-primary hover:bg-primary/90 text-primary-foreground h-[40px] lg:h-[50px] rounded-xl font-bold flex items-center justify-center gap-1.5 lg:gap-2 transition-all duration-300 shadow-lg shadow-primary/20 hover:scale-105 active:scale-95 group"
+                      >
+                         <Play className="w-4 h-4 lg:w-5 lg:h-5 fill-current" />
+                         <span className="text-xs lg:text-base">Watch</span>
                       </button>
                    </div>
                 </div>

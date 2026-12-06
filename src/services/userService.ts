@@ -30,12 +30,14 @@ const handleGuestList = (key: string, operation: 'add' | 'remove' | 'get' | 'che
                  const newItem = { ...itemOrId, addedAt: { seconds: Date.now() / 1000 } } as UserMediaItem;
                  list.push(newItem);
                  localStorage.setItem(key, JSON.stringify(list));
+                 window.dispatchEvent(new CustomEvent('guest-library-updated', { detail: { key } }));
              }
         }
 
         if (operation === 'remove' && typeof itemOrId === 'number') {
              list = list.filter(i => i.id !== itemOrId);
              localStorage.setItem(key, JSON.stringify(list));
+             window.dispatchEvent(new CustomEvent('guest-library-updated', { detail: { key } }));
         }
 
     } catch (e) {
@@ -43,6 +45,22 @@ const handleGuestList = (key: string, operation: 'add' | 'remove' | 'get' | 'che
         if (operation === 'get') return [];
         if (operation === 'check') return false;
     }
+};
+
+const subscribeGuestList = (key: string, onUpdate: (items: UserMediaItem[]) => void): Unsubscribe => {
+    onUpdate(handleGuestList(key, 'get'));
+    const handleUpdate = (e: Event) => {
+        const customEvent = e as CustomEvent<{ key?: string }>;
+        if (!customEvent.detail?.key || customEvent.detail.key === key) {
+            onUpdate(handleGuestList(key, 'get'));
+        }
+    };
+    window.addEventListener('guest-library-updated', handleUpdate);
+    window.addEventListener('storage', handleUpdate);
+    return () => {
+        window.removeEventListener('guest-library-updated', handleUpdate);
+        window.removeEventListener('storage', handleUpdate);
+    };
 };
 
 export const UserService = {
@@ -85,8 +103,7 @@ export const UserService = {
 
   subscribeToFavorites: (userId: string | null | undefined, onUpdate: (items: UserMediaItem[]) => void): Unsubscribe => {
     if (!userId) {
-        onUpdate(handleGuestList(GUEST_KEYS.FAVORITES, 'get'));
-        return () => {};
+        return subscribeGuestList(GUEST_KEYS.FAVORITES, onUpdate);
     }
 
     const ref = collection(db, 'users', userId, 'favorites');
@@ -134,8 +151,7 @@ export const UserService = {
 
   subscribeToWatchlist: (userId: string | null | undefined, onUpdate: (items: UserMediaItem[]) => void): Unsubscribe => {
     if (!userId) {
-        onUpdate(handleGuestList(GUEST_KEYS.WATCHLIST, 'get'));
-        return () => {};
+        return subscribeGuestList(GUEST_KEYS.WATCHLIST, onUpdate);
     }
 
     const ref = collection(db, 'users', userId, 'watchlist');
@@ -174,5 +190,61 @@ export const UserService = {
     return snap.docs
                .map(d => d.data() as UserMediaItem)
                .sort((a, b) => b.addedAt.seconds - a.addedAt.seconds);
+  },
+
+  // Watched History (users/{uid}/watched/{movieId})
+  addToWatched: async (userId: string | null | undefined, movie: MediaItem, rating?: number) => {
+    if (!userId) {
+      const itemWithMeta = { 
+        ...movie, 
+        watchedDate: { seconds: Math.floor(Date.now() / 1000) },
+        userRating: rating || movie.vote_average
+      };
+      return handleGuestList('guest_watched', 'add', itemWithMeta);
+    }
+
+    const ref = doc(db, 'users', userId, 'watched', movie.id.toString());
+    await setDoc(ref, { 
+      ...movie, 
+      watchedDate: Timestamp.now(),
+      userRating: rating || movie.vote_average || 0
+    });
+  },
+
+  removeFromWatched: async (userId: string | null | undefined, movieId: number) => {
+    if (!userId) return handleGuestList('guest_watched', 'remove', movieId);
+
+    const ref = doc(db, 'users', userId, 'watched', movieId.toString());
+    await deleteDoc(ref);
+  },
+
+  isWatched: async (userId: string | null | undefined, movieId: number): Promise<boolean> => {
+    if (!userId) return handleGuestList('guest_watched', 'check', movieId);
+
+    const ref = doc(db, 'users', userId, 'watched', movieId.toString());
+    const snap = await getDoc(ref);
+    return snap.exists();
+  },
+
+  getWatchedHistory: async (userId: string | null | undefined): Promise<UserMediaItem[]> => {
+    if (!userId) return handleGuestList('guest_watched', 'get');
+
+    const ref = collection(db, 'users', userId, 'watched');
+    const snap = await getDocs(ref);
+    return snap.docs.map(d => d.data() as UserMediaItem);
+  },
+
+  subscribeToWatched: (userId: string | null | undefined, onUpdate: (items: UserMediaItem[]) => void): Unsubscribe => {
+    if (!userId) {
+      return subscribeGuestList('guest_watched', onUpdate);
+    }
+
+    const ref = collection(db, 'users', userId, 'watched');
+    return onSnapshot(ref, (snap) => {
+      const items = snap.docs.map(d => d.data() as UserMediaItem);
+      onUpdate(items);
+    }, (error) => {
+      console.error("Watched listener error:", error);
+    });
   }
 };

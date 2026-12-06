@@ -2,12 +2,17 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import type { MediaItem } from '../../api/tmdb';
 import { slugify } from '../../utils/slug';
+import { useUserLibrary } from '../../hooks/useUserLibrary';
+import { CheckCircle2 } from 'lucide-react';
 
 interface MovieCardProps {
   movie: MediaItem;
 }
 
 const MovieCard: React.FC<MovieCardProps> = ({ movie }) => {
+  const { isWatched } = useUserLibrary();
+  const watched = isWatched(movie.id);
+
   // Awwrated Style: Red/Pink for high ratings, distinct typography
   const score = movie.vote_average.toFixed(1);
   const title = movie.title || movie.name || 'Untitled';
@@ -35,13 +40,21 @@ const MovieCard: React.FC<MovieCardProps> = ({ movie }) => {
           <div className="absolute inset-0 bg-gradient-to-t from-dark-900/90 via-transparent to-transparent opacity-80" />
 
           {/* Top Badges */}
-          <div className="absolute top-2 left-2 flex flex-col gap-1">
+          <div className="absolute top-2 left-2 flex flex-col gap-1 z-10">
              {year && (
                <span className="bg-gray-800/80 backdrop-blur-md text-gray-300 text-[10px] font-bold px-2 py-0.5 rounded-md border border-white/10">
                  {year}
                </span>
              )}
           </div>
+
+          {/* Watched Badge Top-Right */}
+          {watched && (
+            <div className="absolute top-2 right-2 z-10 flex items-center gap-1 bg-emerald-600/90 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full shadow-lg border border-emerald-400/40 backdrop-blur-md">
+              <CheckCircle2 className="w-3 h-3 text-emerald-200" />
+              <span>Watched</span>
+            </div>
+          )}
         </div>
 
         <div className="p-3 bg-dark-800 relative">

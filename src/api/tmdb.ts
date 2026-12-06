@@ -60,6 +60,7 @@ export interface MediaItem {
   vote_count?: number;
   original_language?: string;
   genres?: { id: number; name: string }[];
+  genre_ids?: number[];
 }
 
 export interface MediaResponse {
@@ -141,6 +142,8 @@ export const discoverMedia = async (
   
   // Mappings
   const sortMap: Record<string, string> = {
+    'Most Popular': 'popularity.desc',
+    'Top Rated': 'vote_average.desc',
     'Recently Released': 'primary_release_date.desc', // specific logic needed for TV (first_air_date)
     'Recently Nice Rating': 'vote_average.desc', // simplistic
     'Highest Rating': 'vote_average.desc',
@@ -149,28 +152,27 @@ export const discoverMedia = async (
     'Newest': 'primary_release_date.desc',
   };
 
-  const apiSort = sortMap[filters.sort || 'Recently Released'] || 'popularity.desc';
+  const apiSort = filters.sort && filters.sort !== 'Default' ? sortMap[filters.sort] : undefined;
   // Adjust sort key for TV if needed
-  const apiSortTV = apiSort.replace('primary_release_date', 'first_air_date');
+  const apiSortTV = apiSort ? apiSort.replace('primary_release_date', 'first_air_date') : undefined;
 
   const params: any = {
     page,
-    sort_by: apiSort,
-    with_genres: filters.genre,
   };
+
+  if (apiSort) {
+    params.sort_by = apiSort;
+  }
+
+  if (filters.genre) {
+    params.with_genres = filters.genre;
+  }
 
   if (filters.language && filters.language !== 'All Language') {
     params.with_original_language = filters.language;
   }
 
-  const today = new Date().toISOString().split('T')[0];
-  // Filter out future dates unless explicitly requested, or if dateRange/year is missing
-  if (!filters.year && !filters.dateRange) {
-     params['primary_release_date.lte'] = today;
-     params['first_air_date.lte'] = today;
-  }
-
-  // Date/Period Logic
+  // Date/Period Logic (only apply when explicitly requested)
   if (filters.year) {
      params.primary_release_year = filters.year;
      params.first_air_date_year = filters.year;
@@ -187,7 +189,7 @@ export const discoverMedia = async (
   } 
   
   if (type === 'tv') {
-     const tvParams = { ...params, sort_by: apiSortTV };
+     const tvParams = apiSortTV ? { ...params, sort_by: apiSortTV } : { ...params };
      const res = await tmdb.get('/discover/tv', { params: tvParams });
      return { ...res.data, results: res.data.results.map((t: any) => ({ ...t, media_type: 'tv' })) };
   }
@@ -195,12 +197,25 @@ export const discoverMedia = async (
   // 'all': Mixed (Fetch both & Merge)
   const [movieRes, tvRes] = await Promise.all([
      tmdb.get('/discover/movie', { params }),
-     tmdb.get('/discover/tv', { params: { ...params, sort_by: apiSortTV } })
+     tmdb.get('/discover/tv', { params: apiSortTV ? { ...params, sort_by: apiSortTV } : params })
   ]);
 
   const movies = movieRes.data.results.map((m: any) => ({ ...m, media_type: 'movie' }));
   const tvs = tvRes.data.results.map((t: any) => ({ ...t, media_type: 'tv' }));
   
+  if (!apiSort) {
+     const mixed: any[] = [];
+     const maxLen = Math.max(movies.length, tvs.length);
+     for (let i = 0; i < maxLen; i++) {
+       if (movies[i]) mixed.push(movies[i]);
+       if (tvs[i]) mixed.push(tvs[i]);
+     }
+     return {
+       ...movieRes.data,
+       results: mixed,
+     };
+  }
+
   // Basic merge & sort (Client side sort for the mixed page)
   const mixed = [...movies, ...tvs].sort((a, b) => {
      if (apiSort.includes('popularity')) return b.popularity - a.popularity;
@@ -442,3 +457,170 @@ export const getCollectionDetails = async (id: number): Promise<CollectionDetail
   const response = await tmdb.get(`/collection/${id}`);
   return response.data;
 };
+
+// Platform Providers Mapping (TMDB Watch Provider IDs)
+export const OTT_PROVIDERS = {
+  netflix: { id: '8', name: 'Netflix', color: '#E50914', region: 'US' },
+  prime: { id: '9|119', name: 'Prime Video', color: '#00A8E1', region: 'US' },
+  hotstar: { id: '337|122', name: 'Disney+', color: '#113CCF', region: 'US' },
+  apple: { id: '350', name: 'Apple TV+', color: '#A2A2A2', region: 'US' },
+  max: { id: '1899', name: 'Max', color: '#2563EB', region: 'US' },
+  hulu: { id: '15', name: 'Hulu', color: '#1CE783', region: 'US' },
+  paramount: { id: '531', name: 'Paramount+', color: '#0064FF', region: 'US' },
+  peacock: { id: '386', name: 'Peacock', color: '#FACC15', region: 'US' },
+  sonyliv: { id: '237', name: 'SonyLIV', color: '#FF6F00', region: 'IN' },
+  zee5: { id: '232', name: 'Zee5', color: '#8A2BE2', region: 'IN' },
+  crunchyroll: { id: '283', name: 'Crunchyroll', color: '#F47521', region: 'US' },
+} as const;
+
+export type OttProviderKey = keyof typeof OTT_PROVIDERS;
+
+export const getPlatformCatalog = async (
+  platformKey: OttProviderKey,
+  mediaType: 'all' | 'movie' | 'tv' = 'all',
+  page: number = 1,
+  sortBy: 'popularity.desc' | 'vote_average.desc' | 'primary_release_date.desc' = 'popularity.desc'
+): Promise<MediaResponse> => {
+  const provider = OTT_PROVIDERS[platformKey];
+  if (!provider) {
+    return { page: 1, results: [], total_pages: 0, total_results: 0 };
+  }
+
+  const baseParams: Record<string, string | number> = {
+    page,
+    sort_by: sortBy,
+    with_watch_providers: provider.id,
+    watch_region: provider.region,
+  };
+
+  if (sortBy === 'vote_average.desc') {
+    baseParams['vote_count.gte'] = 150;
+  }
+
+  if (mediaType === 'movie') {
+    const res = await tmdb.get('/discover/movie', { params: baseParams });
+    return { ...res.data, results: res.data.results.map((m: MediaItem) => ({ ...m, media_type: 'movie' })) };
+  }
+
+  if (mediaType === 'tv') {
+    const tvParams = {
+      ...baseParams,
+      sort_by: sortBy.replace('primary_release_date', 'first_air_date'),
+    };
+    const res = await tmdb.get('/discover/tv', { params: tvParams });
+    return { ...res.data, results: res.data.results.map((t: MediaItem) => ({ ...t, media_type: 'tv' })) };
+  }
+
+  const tvParams = {
+    ...baseParams,
+    sort_by: sortBy.replace('primary_release_date', 'first_air_date'),
+  };
+
+  const [movieRes, tvRes] = await Promise.all([
+    tmdb.get('/discover/movie', { params: baseParams }),
+    tmdb.get('/discover/tv', { params: tvParams }),
+  ]);
+
+  const movies = movieRes.data.results.map((m: MediaItem) => ({ ...m, media_type: 'movie' }));
+  const tvs = tvRes.data.results.map((t: MediaItem) => ({ ...t, media_type: 'tv' }));
+
+  const mixed = [...movies, ...tvs].sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+  return {
+    ...movieRes.data,
+    total_pages: Math.max(movieRes.data.total_pages || 1, tvRes.data.total_pages || 1),
+    results: mixed,
+  };
+};
+
+export const getWeeklyPlatformReleases = async (
+  platformKey: keyof typeof OTT_PROVIDERS | 'all' = 'all',
+  mediaType: 'movie' | 'tv' | 'all' = 'all',
+  page: number = 1
+): Promise<MediaResponse> => {
+  const today = new Date();
+  // Get date 7 days ago (current week / Friday release window)
+  const lastWeek = new Date();
+  lastWeek.setDate(today.getDate() - 7);
+
+  const gteDate = lastWeek.toISOString().split('T')[0];
+  const lteDate = today.toISOString().split('T')[0];
+
+  const providerId = platformKey !== 'all' ? OTT_PROVIDERS[platformKey]?.id : undefined;
+
+  const baseParams: any = {
+    page,
+    sort_by: 'popularity.desc',
+    'primary_release_date.gte': gteDate,
+    'primary_release_date.lte': lteDate,
+    'first_air_date.gte': gteDate,
+    'first_air_date.lte': lteDate,
+  };
+
+  if (providerId) {
+    baseParams.with_watch_providers = providerId;
+    baseParams.watch_region = 'IN'; // Can fall back or include global
+  }
+
+  if (mediaType === 'movie') {
+    const res = await tmdb.get('/discover/movie', { params: baseParams });
+    return { ...res.data, results: res.data.results.map((m: any) => ({ ...m, media_type: 'movie' })) };
+  }
+
+  if (mediaType === 'tv') {
+    const res = await tmdb.get('/discover/tv', { params: baseParams });
+    return { ...res.data, results: res.data.results.map((t: any) => ({ ...t, media_type: 'tv' })) };
+  }
+
+  // 'all': fetch both
+  const [movieRes, tvRes] = await Promise.all([
+    tmdb.get('/discover/movie', { params: baseParams }),
+    tmdb.get('/discover/tv', { params: baseParams })
+  ]);
+
+  const movies = movieRes.data.results.map((m: any) => ({ ...m, media_type: 'movie' }));
+  const tvs = tvRes.data.results.map((t: any) => ({ ...t, media_type: 'tv' }));
+
+  const mixed = [...movies, ...tvs].sort((a, b) => b.popularity - a.popularity);
+  return { ...movieRes.data, results: mixed };
+};
+
+// Recommendation Algorithm (Version 1)
+// 1. Collect top genres
+// 2. Query TMDB discover for top genres
+// 3. Exclude watched IDs
+// 4. Sort by rating (vote_average)
+// 5. Return top 20
+export const getPersonalizedRecommendations = async (
+  topGenreIds: number[],
+  watchedIds: number[] = []
+): Promise<MediaItem[]> => {
+  const genreParam = topGenreIds.length > 0 ? topGenreIds.slice(0, 3).join(',') : undefined;
+
+  const params: any = {
+    sort_by: 'vote_average.desc',
+    'vote_count.gte': 100, // ensure quality high-rated titles
+  };
+
+  if (genreParam) {
+    params.with_genres = genreParam;
+  }
+
+  const [movieRes, tvRes] = await Promise.all([
+    tmdb.get('/discover/movie', { params }),
+    tmdb.get('/discover/tv', { params })
+  ]);
+
+  const movies = movieRes.data.results.map((m: any) => ({ ...m, media_type: 'movie' }));
+  const tvs = tvRes.data.results.map((t: any) => ({ ...t, media_type: 'tv' }));
+
+  const watchedSet = new Set(watchedIds);
+
+  // Filter out watched movies & sort by vote_average
+  const filtered = [...movies, ...tvs]
+    .filter(item => !watchedSet.has(item.id))
+    .sort((a, b) => (b.vote_average || 0) - (a.vote_average || 0));
+
+  // Take top 20
+  return filtered.slice(0, 20);
+};
+

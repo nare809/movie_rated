@@ -5,6 +5,8 @@ import Search from './pages/Search';
 import CollectionDetails from './pages/CollectionDetails';
 import FeaturedCollections from './pages/FeaturedCollections';
 import UserListPage from './pages/UserListPage';
+import Dashboard from './pages/Dashboard';
+import PlatformPage from './pages/PlatformPage';
 import Player from './pages/Player';
 
 function App() {
@@ -14,9 +16,12 @@ function App() {
         <Route index element={<Home />} />
         <Route path="search" element={<Search />} />
         <Route path="collections" element={<FeaturedCollections />} />
+        <Route path="dashboard" element={<Dashboard />} />
         <Route path="my-favourites" element={<UserListPage mode="favorites" />} />
         <Route path="my-list" element={<UserListPage mode="watchlist" />} />
+        <Route path="my-history" element={<UserListPage mode="history" />} />
         <Route path="collection/:id" element={<CollectionDetails />} />
+        <Route path="platform/:platformKey" element={<PlatformPage />} />
         
         {/* SEO Friendly Discovery Routes */}
         <Route path="movies" element={<Home />} />

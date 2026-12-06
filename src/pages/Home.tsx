@@ -1,13 +1,12 @@
-import { useState } from 'react';
-import { useSearchParams, Link, useNavigate } from 'react-router-dom';
-import { useQuery, keepPreviousData, useQueryClient } from '@tanstack/react-query';
-import { Search, X } from 'lucide-react';
-import { getTrendingAll, getMonthlyTrendingAll, getTotalTrendingAll, getCollectionDetails } from '../api/tmdb';
+import { useState, useEffect, useMemo, useRef } from 'react';
+import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { X, Play, Info, Star, Sparkles, ChevronLeft, ChevronRight } from 'lucide-react';
+import { getTrendingAll, OTT_PROVIDERS } from '../api/tmdb';
 import type { MediaItem, MediaResponse } from '../api/tmdb';
-import SectionHeader from '../components/common/SectionHeader';
-import FeaturedListCard from '../components/movies/FeaturedListCard';
 import Loader from '../components/common/Loader';
 import DiscoverySection from '../components/movies/DiscoverySection';
+import { PlatformLogo } from '../components/movies/PlatformLogo';
 import { fetchWithCache, CACHE_KEYS, CACHE_DURATION } from '../utils/cache';
 import { useAuth } from '../context/AuthContext';
 import { UserService } from '../services/userService';
@@ -16,14 +15,16 @@ import { slugify } from '../utils/slug';
 const Home = () => {
   useSearchParams();
   const [searchParams] = useSearchParams();
-  const [activeTrend, setActiveTrend] = useState('Daily Trend');
+  const [heroIndex, setHeroIndex] = useState(0);
+  const topTodayRef = useRef<HTMLDivElement>(null);
+  const topWeekRef = useRef<HTMLDivElement>(null);
+  const platformsRef = useRef<HTMLDivElement>(null);
 
   const navigate = useNavigate();
 
-  const handleTabClick = (tab: string) => {
-    if (tab === 'Playlist') {
-      navigate('/collections');
-    }
+  const scrollRail = (ref: React.RefObject<HTMLDivElement | null>, dir: 'left' | 'right') => {
+    if (!ref.current) return;
+    ref.current.scrollBy({ left: dir === 'left' ? -420 : 420, behavior: 'smooth' });
   };
 
   const handleOpenMedia = (media: MediaItem) => {
@@ -58,47 +59,129 @@ const Home = () => {
       }
    };
 
-  const { data: trending, isLoading, error, isFetching } = useQuery({
-    queryKey: ['trending', activeTrend],
-    queryFn: () => {
-       switch(activeTrend) {
-          case 'Weekly Trend': 
-             return fetchWithCache(CACHE_KEYS.WEEKLY_TREND, () => getTrendingAll('week'), CACHE_DURATION.WEEK);
-          case 'Monthly Trend': 
-             return fetchWithCache(CACHE_KEYS.MONTHLY_TREND, () => getMonthlyTrendingAll(), CACHE_DURATION.DAY);
-          case 'Total Trend': 
-             return fetchWithCache(CACHE_KEYS.TOTAL_TREND, () => getTotalTrendingAll(), CACHE_DURATION.DAY);
-          case 'Daily Trend': 
-          default: 
-             return fetchWithCache(CACHE_KEYS.DAILY_TREND, () => getTrendingAll('day'), CACHE_DURATION.DAY);
-       }
-    },
-    placeholderData: keepPreviousData,
-    staleTime: 1000 * 60 * 5, // Keep in memory for 5 mins, but persistent cache handles long term
+  const { data: topToday, isLoading, error } = useQuery({
+    queryKey: ['trending', 'Daily Trend'],
+    queryFn: () => fetchWithCache(CACHE_KEYS.DAILY_TREND, () => getTrendingAll('day'), CACHE_DURATION.DAY),
+    staleTime: 1000 * 60 * 5,
   });
 
-  const { data: collections } = useQuery({
-    queryKey: ['collections'],
-    queryFn: async () => {
-        const ids = [86311, 1241, 9485, 87359, 10]; // Avengers, HP, F&F, MI, Star Wars
-        return Promise.all(ids.map(id => getCollectionDetails(id)));
-    },
-    placeholderData: keepPreviousData,
+  const { data: topWeek } = useQuery({
+    queryKey: ['trending', 'Weekly Trend'],
+    queryFn: () => fetchWithCache(CACHE_KEYS.WEEKLY_TREND, () => getTrendingAll('week'), CACHE_DURATION.WEEK),
+    staleTime: 1000 * 60 * 5,
   });
+
+  const movieList = (topToday as MediaResponse)?.results as MediaItem[] | undefined;
+
+  const heroItems = useMemo(
+    () => (movieList || []).filter((m) => m.backdrop_path).slice(0, 5),
+    [movieList]
+  );
+
+  useEffect(() => {
+    if (heroItems.length <= 1) return;
+    const timer = setInterval(() => {
+      setHeroIndex((prev) => (prev + 1) % heroItems.length);
+    }, 6500);
+    return () => clearInterval(timer);
+  }, [heroItems.length]);
 
   if (isLoading) return <div className="min-h-screen pt-20"><Loader /></div>;
   if (error) return <div className="p-10 text-center text-destructive">Error loading movies</div>;
 
-  const movieList = (trending as MediaResponse)?.results as MediaItem[] | undefined;
+  const activeHero = heroItems[heroIndex % Math.max(heroItems.length, 1)];
 
-  const featuredLists = collections?.map((col) => ({
-     id: col.id,
-     posters: (col?.parts || []).slice(0, 5).map(p => `https://image.tmdb.org/t/p/w300${p.poster_path}`)
-  })) || [];
+  const handlePlayMedia = (media: MediaItem) => {
+    const isTv = media.media_type === 'tv' || !!media.first_air_date || !!media.name || !!(media as any).seasons;
+    const slug = slugify(media.title || media.name || '');
+    navigate(isTv ? `/watch/tv/${media.id}/1/1/${slug}` : `/watch/movie/${media.id}/${slug}`);
+  };
 
   return (
-    <div>
-      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-12 relative z-10">
+    <div className="bg-background">
+      {/* Cinematic Mobile-First Glass Hero Billboard */}
+      {activeHero && (
+        <section className="relative w-full min-h-[62vh] sm:min-h-[72vh] lg:min-h-[82vh] flex items-end overflow-hidden bg-slate-950">
+          <img
+            key={activeHero.id}
+            src={`https://image.tmdb.org/t/p/w1280${activeHero.backdrop_path}`}
+            alt={activeHero.title || activeHero.name}
+            className="absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-700"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-black/30" />
+          <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/45 to-transparent" />
+          <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-background to-transparent pointer-events-none" />
+
+          <div className="relative z-10 w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 pb-10 sm:pb-14 pt-24">
+            <div className="max-w-2xl space-y-3 sm:space-y-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-[11px] font-bold uppercase tracking-wider text-rose-300">
+                  <Sparkles className="w-3 h-3" />
+                  {(activeHero.media_type === 'tv' || !!activeHero.first_air_date) ? 'TV Series' : 'Movie'}
+                </span>
+                {activeHero.vote_average ? (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/50 backdrop-blur-md border border-white/15 text-[11px] font-bold text-amber-300">
+                    <Star className="w-3 h-3 fill-current" />
+                    {activeHero.vote_average.toFixed(1)}
+                  </span>
+                ) : null}
+                {(activeHero.release_date || activeHero.first_air_date) && (
+                  <span className="px-2.5 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/10 text-[11px] font-semibold text-white/85">
+                    {(activeHero.release_date || activeHero.first_air_date)?.split('-')[0]}
+                  </span>
+                )}
+              </div>
+
+              <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight text-white drop-shadow-xl leading-[1.08]">
+                {activeHero.title || activeHero.name}
+              </h1>
+
+              {activeHero.overview && (
+                <p className="text-xs sm:text-sm md:text-base text-slate-200/90 line-clamp-2 sm:line-clamp-3 leading-relaxed max-w-xl">
+                  {activeHero.overview}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button
+                  onClick={() => handlePlayMedia(activeHero)}
+                  className="inline-flex items-center gap-2 px-5 sm:px-6 py-2.5 sm:py-3 rounded-xl bg-gradient-to-r from-[#ff3366] via-rose-500 to-pink-600 hover:brightness-110 text-white font-bold text-sm shadow-xl shadow-[#ff3366]/30 border border-white/20 transition-all hover:scale-[1.03] active:scale-95"
+                >
+                  <Play className="w-4 h-4 fill-current" />
+                  <span>Play Now</span>
+                </button>
+
+                <button
+                  onClick={() => handleOpenMedia(activeHero)}
+                  className="inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 sm:py-3 rounded-xl bg-white/10 hover:bg-white/20 backdrop-blur-xl border border-white/15 text-white font-semibold text-sm transition-all active:scale-95"
+                >
+                  <Info className="w-4 h-4" />
+                  <span>More Info</span>
+                </button>
+              </div>
+            </div>
+
+            {heroItems.length > 1 && (
+              <div className="flex items-center gap-2 mt-6">
+                {heroItems.map((item, idx) => (
+                  <button
+                    key={item.id}
+                    onClick={() => setHeroIndex(idx)}
+                    aria-label={`Show featured item ${idx + 1}`}
+                    className={`h-1.5 rounded-full transition-all duration-300 ${
+                      idx === heroIndex
+                        ? 'w-8 bg-gradient-to-r from-[#ff3366] to-pink-500'
+                        : 'w-2 bg-white/30 hover:bg-white/60'
+                    }`}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 relative z-10">
         
 
         
@@ -159,114 +242,136 @@ const Home = () => {
           </section>
         )}
 
-        {/* Trend Section */}
-        <section className="mb-12">
-          {/* Header Area */}
-          <div className="flex flex-col md:flex-row md:items-end justify-between mb-6 gap-4">
-             <div className="space-y-4">
+        {/* Top 10 Today & Top 10 This Week Glass Rails */}
+        {[
+          { title: 'Top 10 Today', items: (topToday as MediaResponse)?.results?.slice(0, 10) || [], ref: topTodayRef },
+          { title: 'Top 10 This Week', items: (topWeek as MediaResponse)?.results?.slice(0, 10) || [], ref: topWeekRef },
+        ].map((rail) =>
+          rail.items.length > 0 ? (
+            <section key={rail.title} className="mb-12">
+              <div className="flex items-center justify-between gap-3 mb-5">
                 <div className="flex items-center">
-                   <div className="w-1.5 h-8 bg-primary rounded-full mr-3"></div>
-                   <h2 className="text-3xl font-bold text-foreground">Trend</h2>
+                  <div className="w-1.5 h-7 bg-gradient-to-b from-[#ff3366] to-pink-600 rounded-full mr-3" />
+                  <h2 className="text-xl sm:text-2xl md:text-3xl font-black text-foreground tracking-tight">
+                    {rail.title}
+                  </h2>
                 </div>
-                {/* Trend Options Pills */}
-                <div className="flex flex-wrap gap-2">
-                   {['Daily Trend', 'Weekly Trend', 'Monthly Trend', 'Total Trend'].map(opt => (
-                     <button 
-                       key={opt}
-                       onClick={() => setActiveTrend(opt)}
-                       className={`px-4 py-2 rounded-full text-sm font-bold transition-all ${activeTrend === opt ? 'bg-primary text-foreground' : 'bg-secondary text-muted-foreground hover:text-foreground hover:bg-accent'}`}
-                     >
-                       {opt}
-                     </button>
-                   ))}
+
+                {/* Scroll Arrows */}
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => scrollRail(rail.ref, 'left')}
+                    aria-label={`Scroll ${rail.title} left`}
+                    className="w-8 h-8 rounded-full bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/15 backdrop-blur-md border border-black/10 dark:border-white/15 flex items-center justify-center text-foreground/80 hover:text-foreground transition-all active:scale-95"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => scrollRail(rail.ref, 'right')}
+                    aria-label={`Scroll ${rail.title} right`}
+                    className="w-8 h-8 rounded-full bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/15 backdrop-blur-md border border-black/10 dark:border-white/15 flex items-center justify-center text-foreground/80 hover:text-foreground transition-all active:scale-95"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
                 </div>
-             </div>
-             
-             {/* Right Side Buttons - Hidden on mobile as requested */}
-             <div className="hidden md:flex space-x-3 self-end md:self-auto">
-                <button 
-                  onClick={() => navigate('/search')}
-                  className="flex items-center px-5 py-2.5 rounded-xl bg-secondary hover:bg-accent transition-all duration-300 group hover:scale-105 active:scale-95"
-                >
-                    <Search className="w-4 h-4 text-primary mr-2 transition-colors" />
-                    <span className="text-sm font-bold text-foreground">Search</span>
-                </button>
-             </div>
+              </div>
+
+              <div
+                ref={rail.ref}
+                className="flex gap-3 sm:gap-5 overflow-x-auto pb-4 pr-4 scrollbar-hide snap-x scroll-smooth"
+              >
+                {rail.items.map((movie: MediaItem, idx: number) => (
+                  <div
+                    key={`${rail.title}-${movie.id}`}
+                    onClick={() => handleOpenMedia(movie)}
+                    className="group relative flex-shrink-0 flex items-end cursor-pointer snap-start pl-5 sm:pl-7"
+                  >
+                    {/* Netflix / Prime Style Rank Number at Bottom-Left ABOVE the card */}
+                    <span
+                      className="absolute left-0 -bottom-1 z-20 text-6xl sm:text-7xl font-black leading-none select-none pointer-events-none text-[#08090f] drop-shadow-[0_6px_14px_rgba(0,0,0,0.95)] group-hover:scale-105 transition-transform duration-300"
+                      style={{ WebkitTextStroke: '2px rgba(255,255,255,0.92)' }}
+                    >
+                      {idx + 1}
+                    </span>
+
+                    <div className="relative w-28 sm:w-36 aspect-[2/3] rounded-2xl overflow-hidden bg-white/5 backdrop-blur-md border border-white/10 group-hover:border-[#ff3366]/60 shadow-xl transition-all duration-300 group-hover:scale-105 z-10">
+                      {movie.poster_path ? (
+                        <img
+                          src={`https://image.tmdb.org/t/p/w300${movie.poster_path}`}
+                          alt={movie.title || movie.name}
+                          className="w-full h-full object-cover"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="w-full h-full bg-muted flex items-center justify-center text-xs text-muted-foreground font-bold">
+                          No Image
+                        </div>
+                      )}
+                      <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/60 to-transparent" />
+                      {movie.vote_average ? (
+                        <div className="absolute top-2 right-2 px-1.5 py-0.5 rounded-md bg-black/60 backdrop-blur-md border border-white/15 text-[10px] font-bold text-amber-300 flex items-center gap-0.5">
+                          <Star className="w-2.5 h-2.5 fill-current" />
+                          {movie.vote_average.toFixed(1)}
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ) : null
+        )}
+
+        {/* Streaming Platforms Rail (Click opens dedicated /platform/:key page) */}
+        <section className="mb-12">
+          <div className="flex items-center justify-between gap-3 mb-4">
+            <div className="flex items-center">
+              <div className="w-1.5 h-7 bg-gradient-to-b from-[#ff3366] to-pink-600 rounded-full mr-3" />
+              <h2 className="text-xl sm:text-2xl font-black text-foreground tracking-tight">
+                Streaming Platforms
+              </h2>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => scrollRail(platformsRef, 'left')}
+                aria-label="Scroll Streaming Platforms left"
+                className="w-8 h-8 rounded-full bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/15 backdrop-blur-md border border-black/10 dark:border-white/15 flex items-center justify-center text-foreground/80 hover:text-foreground transition-all active:scale-95"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => scrollRail(platformsRef, 'right')}
+                aria-label="Scroll Streaming Platforms right"
+                className="w-8 h-8 rounded-full bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/15 backdrop-blur-md border border-black/10 dark:border-white/15 flex items-center justify-center text-foreground/80 hover:text-foreground transition-all active:scale-95"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
-          {/* Cards Grid: 10 Columns on XL screens, showing 20 items (2 rows) */}
-          <div className="relative min-h-[200px]">
-             {isFetching && !isLoading && (
-                <div className="absolute inset-0 z-20 flex items-start justify-center pt-20 bg-background/50 backdrop-blur-[1px] rounded-xl transition-all duration-300">
-                    <Loader />
-                </div>
-             )}
-             <div className={`grid grid-cols-3 md:grid-cols-5 lg:grid-cols-7 xl:grid-cols-10 gap-3 transition-opacity duration-300 ${isFetching && !isLoading ? 'opacity-50' : 'opacity-100'}`}>
-                {movieList?.slice(0, 20).map((movie: MediaItem, index: number) => (
-                    <div 
-                      key={movie.id} 
-                      className="relative group cursor-pointer"
-                     onClick={() => {
-                        handleOpenMedia(movie);
-                     }}
-                    >
-                      <div className="relative aspect-[2/3] rounded-xl overflow-hidden mb-2 shadow-lg hover:shadow-xl hover:shadow-black/20 dark:hover:shadow-black/40 transition-all">
-                          <img 
-                              src={`https://image.tmdb.org/t/p/w300${movie.poster_path}`} 
-                              alt={movie.title || movie.name}
-                              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                          />
-                          {/* Gradient Overlay for Text Readability */}
-                          <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/90 to-transparent"></div>
-                          
-                          {/* Rank Badge - Top Right */}
-                       <div className="absolute top-0 right-0">
-                          <div 
-                            className="text-white w-6 h-6 flex items-center justify-center font-bold text-xs rounded-bl-lg shadow-lg relative z-10"
-                            style={{ 
-                               background: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)'
-                            }}
-                          >
-                            <span className="relative z-10 font-bold italic pr-0.5 text-[10px]">{index + 1}</span>
-                          </div>
-                       </div>
-                          
-                          <div className="absolute bottom-2 left-2 right-2">
-                              <h3 className="text-white font-bold leading-tight text-[10px] md:text-xs drop-shadow-md line-clamp-2">{movie.title || movie.name}</h3>
-                          </div>
-                      </div>
-                    </div>
-                ))}
-             </div>
+          <div
+            ref={platformsRef}
+            className="flex items-center gap-3 sm:gap-4 overflow-x-auto pb-2 pr-4 scrollbar-hide snap-x scroll-smooth"
+          >
+            {Object.entries(OTT_PROVIDERS).map(([key, provider]) => (
+              <button
+                key={key}
+                onClick={() => navigate(`/platform/${key}`)}
+                className="snap-start flex-shrink-0 min-w-[150px] sm:min-w-[185px] h-20 sm:h-24 px-5 rounded-2xl bg-[#0d101b] dark:bg-white/[0.04] hover:bg-[#161b2e] dark:hover:bg-white/10 backdrop-blur-md border border-black/10 dark:border-white/10 hover:border-[#ff3366]/50 flex items-center justify-center transition-all duration-200 hover:scale-[1.03] active:scale-95 shadow-lg shadow-black/15"
+              >
+                <PlatformLogo platformKey={key} name={provider.name} />
+              </button>
+            ))}
           </div>
         </section>
 
-         {/* Featured List Section - Moved after Trend as requested */}
-         <section className="mb-12">
-            <SectionHeader title="Collections" tabs={['Playlist']} noUnderline onTabClick={handleTabClick} />
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-                {featuredLists.map((list, i) => (
-                  <Link 
-                     key={i} 
-                     to={`/collection/${list.id}`} 
-                     className={`
-                        ${i < 2 ? 'block' : 'hidden'} 
-                        ${i >= 2 && i < 4 ? 'md:block' : ''} 
-                        ${i >= 4 ? 'lg:block' : ''}
-                     `}
-                  >
-                     <FeaturedListCard {...list} />
-                  </Link>
-                ))}
-            </div>
-         </section>
+         {/* Discovery Section (All Videos / Filters) */}
+         <DiscoverySection />
 
-        {/* Discovery Section (All Videos / Filters) */}
-        <DiscoverySection />
-
-      </div>
-    </div>
-  );
-};
+       </div>
+     </div>
+   );
+ };
 
 export default Home;

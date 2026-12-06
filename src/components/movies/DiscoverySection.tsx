@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams, useParams, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { Filter, X, RotateCcw } from 'lucide-react';
 import { discoverMedia } from '../../api/tmdb';
 import type { MediaItem } from '../../api/tmdb';
 import DiscoveryCard from './DiscoveryCard';
@@ -61,14 +62,14 @@ const DiscoverySection = () => {
 
   // Explicit Order for Rendering
   const periodKeys = ['All Time', ...years, '2010-2019', '2000-2009', '1990-1999', '1980-1989'];
-  const sortKeys = ['Most Hits', 'Highest Rating', 'Recently Released', 'Oldest'];
+  const sortKeys = ['Default', 'Most Popular', 'Top Rated', 'Newest', 'Oldest'];
 
   // Route Handling Logic
   // /movies -> tab=Movies
   // /tv -> tab=TV Series
   // /movies/action -> tab=Movies, genre=Action
-  const isMoviesPath = location.pathname.startsWith('/movies');
-  const isTvPath = location.pathname.startsWith('/tv');
+  const isMoviesPath = location.pathname === '/movies' || location.pathname.startsWith('/movies/');
+  const isTvPath = location.pathname === '/tv' || (location.pathname.startsWith('/tv/') && !/^\/tv\/\d+/.test(location.pathname));
   
   // Determine Initial State from URL Path first, then Query Params
   let pathTab = searchParams.get('tab') || 'All';
@@ -83,12 +84,23 @@ const DiscoverySection = () => {
   const activeTab = pathTab;
   const activeLanguage = searchParams.get('language') || 'All Language';
   const activeGenre = pathGenre;
-  const activeSort = searchParams.get('sort') || 'Most Hits';
+  const activeSort = searchParams.get('sort') || 'Default';
   const activePeriod = searchParams.get('period') || 'All Time';
 
   const [items, setItems] = useState<MediaItem[]>([]);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+
+  const activeFilterCount =
+    (activeLanguage !== 'All Language' ? 1 : 0) +
+    (activeGenre !== 'All' ? 1 : 0) +
+    (activeSort !== 'Default' ? 1 : 0) +
+    (activePeriod !== 'All Time' ? 1 : 0);
+
+  const handleResetFilters = () => {
+    navigate({ pathname: '/' });
+  };
 
   // Reset items when filters change
   useEffect(() => {
@@ -116,7 +128,7 @@ const DiscoverySection = () => {
       };
 
       if (updates.language !== undefined) setOrDelete('language', updates.language, 'All Language');
-      if (updates.sort !== undefined) setOrDelete('sort', updates.sort, 'Most Hits');
+      if (updates.sort !== undefined) setOrDelete('sort', updates.sort, 'Default');
       if (updates.period !== undefined) setOrDelete('period', updates.period, 'All Time');
       
       // Clean up tab/genre from params if we are moving to a path structure
@@ -193,87 +205,190 @@ const DiscoverySection = () => {
       setPage(p => p + 1);
   };
 
-  // Client-side Filter for Future Dates (Double Check)
-  const filteredItems = items.filter(item => {
-      // Logic: If release_date/first_air_date is in future, hide it.
-      const dateStr = item.release_date || item.first_air_date;
-      if (!dateStr) return true; // Keep implies valid/unknown? Or hide? Let's keep for now.
-      return new Date(dateStr) <= new Date();
-  });
+  // Keep source order unless a period filter is active
+  const filteredItems = activePeriod === 'All Time'
+    ? items
+    : items.filter(item => {
+        const dateStr = item.release_date || item.first_air_date;
+        if (!dateStr) return true;
+        return new Date(dateStr) <= new Date();
+    });
 
   return (
-    <section className="mb-0">
-       {/* Top Tabs */}
-       <div className="flex items-center space-x-6 border-b border-black/10 dark:border-white/10 mb-6">
-          {['All', 'Movies', 'TV Series'].map(tab => (
-              <button 
-                key={tab}
-                onClick={() => updateFilters({ tab })}
-                className={`text-lg font-bold pb-2 px-1 transition-colors ${activeTab === tab ? 'text-foreground border-b-2 border-primary' : 'text-muted-foreground hover:text-foreground'}`}
-              >
-                {tab}
-              </button>
-          ))}
+    <section id="discovery-filters" className="mb-0 scroll-mt-24">
+       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+          <div className="flex items-center">
+             <div className="w-1.5 h-7 bg-gradient-to-b from-[#ff3366] to-pink-600 rounded-full mr-3" />
+             <h2 className="text-xl sm:text-2xl md:text-3xl font-black text-foreground tracking-tight">
+                Discover Movies &amp; TV
+             </h2>
+          </div>
+
+          {/* Right Corner: Type Pills (All, Movies, TV Series) + Filter Button */}
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <div className="flex items-center gap-1 bg-black/5 dark:bg-white/5 backdrop-blur-md p-1 rounded-full border border-black/10 dark:border-white/15">
+              {['All', 'Movies', 'TV Series'].map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => updateFilters({ tab })}
+                  className={`px-3 py-1 rounded-full text-xs font-bold transition-all ${
+                    activeTab === tab
+                      ? 'bg-gradient-to-r from-[#ff3366] via-rose-500 to-pink-600 text-white shadow-md shadow-[#ff3366]/25'
+                      : 'text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/10'
+                  }`}
+                >
+                  {tab}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsFilterOpen(true)}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/15 backdrop-blur-md border border-black/10 dark:border-white/15 text-xs sm:text-sm font-bold text-foreground transition-all active:scale-95 shadow-md shadow-black/10"
+              title="Filter Movies & TV"
+            >
+              <Filter className="w-4 h-4 text-[#ff3366]" />
+              <span>Filters</span>
+              {activeFilterCount > 0 && (
+                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-primary text-[10px] font-black text-white flex items-center justify-center">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
+          </div>
        </div>
 
-       {/* Filters */}
-       <div className="space-y-4 mb-8">
-          {/* Language */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-hide no-scrollbar mask-gradient-right">
-             <span className="text-muted-foreground font-bold text-sm min-w-[70px] shrink-0">Language</span>
-             {Object.keys(languageMap).map(l => (
-                <button 
-                  key={l} 
-                  onClick={() => updateFilters({ language: l })}
-                  className={`px-3 py-1 rounded-full text-xs font-bold transition-all shrink-0 ${activeLanguage === l ? 'bg-primary text-primary-foreground' : 'bg-secondary text-muted-foreground hover:text-foreground hover:bg-accent'}`}
-                >
-                  {l}
-                </button>
-             ))}
-          </div>
+       {/* Blurred Backdrop Filter Popup Modal */}
+       {isFilterOpen && (
+         <div
+           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-md p-4 animate-in fade-in duration-200"
+           onClick={() => setIsFilterOpen(false)}
+         >
+           <div
+             className="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-3xl bg-[#0d101b]/95 backdrop-blur-2xl border border-white/15 shadow-2xl p-5 sm:p-6 space-y-5 scrollbar-hide"
+             onClick={(e) => e.stopPropagation()}
+           >
+             <div className="flex items-center justify-between border-b border-white/10 pb-3">
+               <div className="flex items-center gap-2">
+                 <Filter className="w-4 h-4 text-[#ff3366]" />
+                 <h3 className="text-base sm:text-lg font-black text-white">Filter Discover</h3>
+               </div>
+               <div className="flex items-center gap-2">
+                 {activeFilterCount > 0 && (
+                   <button
+                     type="button"
+                     onClick={handleResetFilters}
+                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-white/80 hover:text-white transition-colors"
+                   >
+                     <RotateCcw className="w-3 h-3" />
+                     <span>Reset</span>
+                   </button>
+                 )}
+                 <button
+                   type="button"
+                   onClick={() => setIsFilterOpen(false)}
+                   className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors"
+                   aria-label="Close filters"
+                 >
+                   <X className="w-4 h-4" />
+                 </button>
+               </div>
+             </div>
 
-          {/* Genres */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-hide no-scrollbar mask-gradient-right">
-             <span className="text-muted-foreground font-bold text-sm min-w-[60px] shrink-0">Genres</span>
-             {Object.keys(genreMap).map(g => (
-                <button 
-                  key={g} 
-                  onClick={() => updateFilters({ genre: g })}
-                  className={`px-3 py-1 rounded-full text-xs font-bold transition-all shrink-0 ${activeGenre === g ? 'bg-primary text-primary-foreground' : 'bg-secondary text-muted-foreground hover:text-foreground hover:bg-accent'}`}
-                >
-                  {g}
-                </button>
-             ))}
-          </div>
-          
-           {/* Sort */}
-           <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-hide no-scrollbar mask-gradient-right">
-             <span className="text-muted-foreground font-bold text-sm min-w-[60px] shrink-0">Sort</span>
-             {sortKeys.map(s => (
-                <button 
-                  key={s} 
-                  onClick={() => updateFilters({ sort: s })}
-                  className={`px-3 py-1 rounded-full text-xs font-bold transition-all shrink-0 ${activeSort === s ? 'bg-primary text-primary-foreground' : 'bg-secondary text-muted-foreground hover:text-foreground hover:bg-accent'}`}
-                >
-                  {s}
-                </button>
-             ))}
-          </div>
+             {/* Sort */}
+             <div>
+               <div className="text-xs font-bold text-white/60 uppercase tracking-wider mb-2">Sort By</div>
+               <div className="flex flex-wrap gap-2">
+                 {sortKeys.map((s) => (
+                   <button
+                     key={s}
+                     onClick={() => updateFilters({ sort: s })}
+                     className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all border ${
+                       activeSort === s
+                         ? 'bg-gradient-to-r from-[#ff3366] via-rose-500 to-pink-600 text-white border-white/20 shadow-md shadow-[#ff3366]/25'
+                         : 'bg-white/5 text-white/75 hover:text-white hover:bg-white/10 border-white/10'
+                     }`}
+                   >
+                     {s}
+                   </button>
+                 ))}
+               </div>
+             </div>
 
-          {/* Period */}
-           <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-hide no-scrollbar mask-gradient-right">
-             <span className="text-muted-foreground font-bold text-sm min-w-[60px] shrink-0">Period</span>
-             {periodKeys.map(p => (
-                <button 
-                  key={p} 
-                  onClick={() => updateFilters({ period: p })}
-                  className={`px-3 py-1 rounded-full text-xs font-bold transition-all shrink-0 ${activePeriod === p ? 'bg-primary text-primary-foreground' : 'bg-secondary text-muted-foreground hover:text-foreground hover:bg-accent'}`}
-                >
-                  {p}
-                </button>
-             ))}
-          </div>
-       </div>
+             {/* Genres */}
+             <div>
+               <div className="text-xs font-bold text-white/60 uppercase tracking-wider mb-2">Genres</div>
+               <div className="flex flex-wrap gap-2">
+                 {Object.keys(genreMap).map((g) => (
+                   <button
+                     key={g}
+                     onClick={() => updateFilters({ genre: g })}
+                     className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all border ${
+                       activeGenre === g
+                         ? 'bg-gradient-to-r from-[#ff3366] via-rose-500 to-pink-600 text-white border-white/20 shadow-md shadow-[#ff3366]/25'
+                         : 'bg-white/5 text-white/75 hover:text-white hover:bg-white/10 border-white/10'
+                     }`}
+                   >
+                     {g}
+                   </button>
+                 ))}
+               </div>
+             </div>
+
+             {/* Language */}
+             <div>
+               <div className="text-xs font-bold text-white/60 uppercase tracking-wider mb-2">Language</div>
+               <div className="flex flex-wrap gap-2">
+                 {Object.keys(languageMap).map((l) => (
+                   <button
+                     key={l}
+                     onClick={() => updateFilters({ language: l })}
+                     className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all border ${
+                       activeLanguage === l
+                         ? 'bg-gradient-to-r from-[#ff3366] via-rose-500 to-pink-600 text-white border-white/20 shadow-md shadow-[#ff3366]/25'
+                         : 'bg-white/5 text-white/75 hover:text-white hover:bg-white/10 border-white/10'
+                     }`}
+                   >
+                     {l}
+                   </button>
+                 ))}
+               </div>
+             </div>
+
+             {/* Period */}
+             <div>
+               <div className="text-xs font-bold text-white/60 uppercase tracking-wider mb-2">Release Period</div>
+               <div className="flex flex-wrap gap-2">
+                 {periodKeys.map((p) => (
+                   <button
+                     key={p}
+                     onClick={() => updateFilters({ period: p })}
+                     className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all border ${
+                       activePeriod === p
+                         ? 'bg-gradient-to-r from-[#ff3366] via-rose-500 to-pink-600 text-white border-white/20 shadow-md shadow-[#ff3366]/25'
+                         : 'bg-white/5 text-white/75 hover:text-white hover:bg-white/10 border-white/10'
+                     }`}
+                   >
+                     {p}
+                   </button>
+                 ))}
+               </div>
+             </div>
+
+             <div className="pt-2 flex justify-end">
+               <button
+                 type="button"
+                 onClick={() => setIsFilterOpen(false)}
+                 className="px-6 py-2 rounded-full bg-gradient-to-r from-[#ff3366] via-rose-500 to-pink-600 text-white text-xs sm:text-sm font-bold shadow-lg shadow-[#ff3366]/30 hover:opacity-95 transition-opacity"
+               >
+                 Done
+               </button>
+             </div>
+           </div>
+         </div>
+       )}
 
        {/* Grid */}
        <div className="relative min-h-[300px]">
