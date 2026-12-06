@@ -99,20 +99,21 @@ const Home = () => {
 
   return (
     <div className="bg-background">
-      {/* Cinematic Mobile-First Glass Hero Billboard */}
+      {/* Cinematic Mobile-First Glass Hero Billboard (Full Screen) */}
       {activeHero && (
-        <section className="relative w-full min-h-[62vh] sm:min-h-[72vh] lg:min-h-[82vh] flex items-end overflow-hidden bg-slate-950">
+        <section className="relative w-full min-h-[100svh] flex items-end overflow-hidden bg-slate-950">
           <img
             key={activeHero.id}
             src={`https://image.tmdb.org/t/p/w1280${activeHero.backdrop_path}`}
             alt={activeHero.title || activeHero.name}
             className="absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-700"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-black/30" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/30" />
           <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/45 to-transparent" />
-          <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-background to-transparent pointer-events-none" />
+          {/* Smooth bottom blend into the page background (works in both light & dark modes) */}
+          <div className="absolute inset-x-0 bottom-0 h-28 sm:h-36 bg-gradient-to-t from-background via-background/75 to-transparent pointer-events-none" />
 
-          <div className="relative z-10 w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 pb-10 sm:pb-14 pt-24">
+          <div className="relative z-10 w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 pb-24 sm:pb-28 pt-28">
             <div className="max-w-2xl space-y-3 sm:space-y-4">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-[11px] font-bold uppercase tracking-wider text-rose-300">
@@ -181,7 +182,7 @@ const Home = () => {
         </section>
       )}
 
-      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 relative z-10">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 -mt-12 sm:-mt-16 pb-12 relative z-20">
         
 
         
@@ -193,7 +194,7 @@ const Home = () => {
                <h2 className="text-3xl font-bold text-foreground">Continue Watching</h2>
             </div>
             
-            <div className="flex gap-4 overflow-x-auto pb-4 scrollbar-hide">
+            <div className="flex gap-4 overflow-x-auto pt-2 pb-6 px-2 scrollbar-hide">
                {continueWatching.map((movie) => (
                   <div 
                     key={movie.id} 
@@ -248,7 +249,7 @@ const Home = () => {
           { title: 'Top 10 This Week', items: (topWeek as MediaResponse)?.results?.slice(0, 10) || [], ref: topWeekRef },
         ].map((rail) =>
           rail.items.length > 0 ? (
-            <section key={rail.title} className="mb-12">
+            <section key={rail.title} className="mb-4">
               <div className="flex items-center justify-between gap-3 mb-5">
                 <div className="flex items-center">
                   <div className="w-1.5 h-7 bg-gradient-to-b from-[#ff3366] to-pink-600 rounded-full mr-3" />
@@ -278,23 +279,23 @@ const Home = () => {
 
               <div
                 ref={rail.ref}
-                className="flex gap-3 sm:gap-5 overflow-x-auto pb-4 pr-4 scrollbar-hide snap-x scroll-smooth"
+                className="flex gap-2.5 sm:gap-3 overflow-x-auto pt-4 pb-8 px-2 pr-4 scrollbar-hide snap-x scroll-smooth"
               >
                 {rail.items.map((movie: MediaItem, idx: number) => (
                   <div
                     key={`${rail.title}-${movie.id}`}
                     onClick={() => handleOpenMedia(movie)}
-                    className="group relative flex-shrink-0 flex items-end cursor-pointer snap-start pl-5 sm:pl-7"
+                    className="group relative flex-shrink-0 flex items-end cursor-pointer snap-start pl-5 sm:pl-6"
                   >
                     {/* Netflix / Prime Style Rank Number at Bottom-Left ABOVE the card */}
                     <span
-                      className="absolute left-0 -bottom-1 z-20 text-6xl sm:text-7xl font-black leading-none select-none pointer-events-none text-[#08090f] drop-shadow-[0_6px_14px_rgba(0,0,0,0.95)] group-hover:scale-105 transition-transform duration-300"
-                      style={{ WebkitTextStroke: '2px rgba(255,255,255,0.92)' }}
+                      className="absolute left-0.5 bottom-0 z-20 text-5xl sm:text-6xl font-black leading-none select-none pointer-events-none text-[#08090f] drop-shadow-sm group-hover:-translate-y-1.5 transition-transform duration-300"
+                      style={{ WebkitTextStroke: '2px rgba(255,255,255,0.95)' }}
                     >
                       {idx + 1}
                     </span>
 
-                    <div className="relative w-28 sm:w-36 aspect-[2/3] rounded-2xl overflow-hidden bg-white/5 backdrop-blur-md border border-white/10 group-hover:border-[#ff3366]/60 shadow-xl transition-all duration-300 group-hover:scale-105 z-10">
+                    <div className="relative w-28 sm:w-[134px] aspect-[2/3] rounded-xl overflow-hidden bg-card border border-black/10 dark:border-white/10 group-hover:border-[#ff3366]/60 shadow-md shadow-black/10 dark:shadow-black/40 group-hover:shadow-lg group-hover:shadow-black/15 dark:group-hover:shadow-black/60 group-hover:-translate-y-1.5 transition-all duration-300 z-10">
                       {movie.poster_path ? (
                         <img
                           src={`https://image.tmdb.org/t/p/w300${movie.poster_path}`}
@@ -352,13 +353,13 @@ const Home = () => {
 
           <div
             ref={platformsRef}
-            className="flex items-center gap-3 sm:gap-4 overflow-x-auto pb-2 pr-4 scrollbar-hide snap-x scroll-smooth"
+            className="flex items-center gap-3 sm:gap-4 overflow-x-auto pt-3 pb-8 px-3 pr-6 scrollbar-hide snap-x scroll-smooth"
           >
             {Object.entries(OTT_PROVIDERS).map(([key, provider]) => (
               <button
                 key={key}
                 onClick={() => navigate(`/platform/${key}`)}
-                className="snap-start flex-shrink-0 min-w-[150px] sm:min-w-[185px] h-20 sm:h-24 px-5 rounded-2xl bg-[#0d101b] dark:bg-white/[0.04] hover:bg-[#161b2e] dark:hover:bg-white/10 backdrop-blur-md border border-black/10 dark:border-white/10 hover:border-[#ff3366]/50 flex items-center justify-center transition-all duration-200 hover:scale-[1.03] active:scale-95 shadow-lg shadow-black/15"
+                className="snap-start flex-shrink-0 min-w-[150px] sm:min-w-[185px] h-20 sm:h-24 px-5 rounded-2xl bg-[#0d101b] dark:bg-white/[0.04] hover:bg-[#161b2e] dark:hover:bg-white/10 backdrop-blur-md border border-black/10 dark:border-white/10 hover:border-[#ff3366]/50 flex items-center justify-center transition-all duration-200 hover:-translate-y-1 active:scale-95 shadow-md shadow-black/10 dark:shadow-black/40 hover:shadow-lg hover:shadow-black/15"
               >
                 <PlatformLogo platformKey={key} name={provider.name} />
               </button>

@@ -1,5 +1,5 @@
 import { Link, Outlet, useSearchParams, useNavigate, useLocation } from 'react-router-dom';
-import { Sparkles, Search as SearchIcon, X, Loader2, Sun, Moon, Home as HomeIcon, Film, Tv, Bookmark, Play, Star } from 'lucide-react';
+import { Sparkles, Search as SearchIcon, X, Loader2, Home as HomeIcon, Film, Tv, Bookmark, Play, Star } from 'lucide-react';
 import { useState, useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { searchMulti, type MediaItem } from '../api/tmdb';
@@ -14,11 +14,10 @@ import FaceIcon from './common/FaceIcon';
 import InstallPrompt from './common/InstallPrompt';
 import { useAuth } from '../context/AuthContext';
 import { useUserLibrary } from '../hooks/useUserLibrary';
-import { ThemeProvider, useTheme } from '../context/ThemeContext';
+import { ThemeProvider } from '../context/ThemeContext';
 
 const Navbar = ({ onSignInClick, onEditProfile }: { onSignInClick: () => void, onEditProfile: () => void }) => {
   const { user } = useAuth();
-  const { theme, toggleTheme } = useTheme();
   // Prefetch user library to ensure cache is hot on other pages
   useUserLibrary();
   
@@ -64,7 +63,11 @@ const Navbar = ({ onSignInClick, onEditProfile }: { onSignInClick: () => void, o
          />
       )}
 
-      <nav className="fixed top-3 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.25rem)] max-w-5xl h-12 sm:h-14 rounded-full bg-[#0b0d17]/35 backdrop-blur-2xl border border-white/15 shadow-2xl shadow-black/40 px-3 sm:px-4 flex items-center justify-between gap-2 sm:gap-4 transition-all duration-300">
+      <nav className={`fixed top-3 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.25rem)] h-12 sm:h-14 rounded-full backdrop-blur-2xl border shadow-2xl shadow-black/40 px-2.5 sm:px-3.5 flex items-center gap-2 sm:gap-3 transition-all duration-300 ease-out ${
+        isFocused
+          ? 'max-w-4xl bg-[#0b0d17]/75 border-white/25'
+          : 'max-w-lg sm:max-w-2xl bg-[#0b0d17]/35 border-white/15'
+      }`}>
           {/* Logo */}
           <div className={`flex items-center shrink-0 transition-opacity duration-300 ${isFocused ? 'opacity-0 w-0 overflow-hidden hidden md:flex md:opacity-100 md:w-auto' : ''}`}>
             <Link to="/" className="flex items-center gap-1.5 group">
@@ -75,9 +78,9 @@ const Navbar = ({ onSignInClick, onEditProfile }: { onSignInClick: () => void, o
             </Link>
           </div>
           
-          {/* Center Search Bar (Transparent to match glass header) */}
-          <div className={`flex items-center justify-center transition-all duration-500 ease-in-out ${isFocused ? 'w-full max-w-3xl' : 'flex-1 max-w-[160px] sm:max-w-md md:max-w-xl'} mx-auto relative`}>
-             <form onSubmit={handleSearch} className={`relative w-full group z-50 transition-transform duration-300 ${isFocused ? 'scale-105' : ''}`}>
+          {/* Center Search Bar (Fills space between logo & Sign In; dropdown relative to bar) */}
+          <div className="flex-1 min-w-0 relative">
+             <form onSubmit={handleSearch} className="relative w-full group z-50">
                 <input 
                   type="text" 
                   placeholder="Search..." 
@@ -190,15 +193,6 @@ const Navbar = ({ onSignInClick, onEditProfile }: { onSignInClick: () => void, o
                  <span className="hidden md:inline text-xs font-bold text-secondary-foreground">Sign In</span>
               </button>
               )}
-
-             {/* Theme Toggle Icon */}
-             <button 
-               onClick={toggleTheme}
-               className="w-8 h-8 rounded-full bg-secondary hover:bg-accent flex items-center justify-center text-muted-foreground transition-colors"
-               title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-             >
-                {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-             </button>
           </div>
       </nav>
     </>
@@ -276,7 +270,7 @@ const Layout = () => {
         {/* Floating Pill Bottom Navigation Bar (Mobile-First) */}
         <nav
           aria-label="Primary Navigation"
-          className="fixed bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-40 rounded-full bg-[#0b0d17]/60 backdrop-blur-2xl border border-white/15 shadow-2xl shadow-black/60 px-1.5 sm:px-2 py-1 sm:py-1.5 flex items-center justify-center gap-0.5 sm:gap-1 max-w-[calc(100%-1rem)]"
+          className="fixed bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-40 rounded-full bg-[#0b0d17]/70 backdrop-blur-2xl border border-white/15 shadow-2xl shadow-black/60 px-2.5 sm:px-3 py-2 sm:py-2.5 flex items-center justify-center gap-1 sm:gap-1.5 max-w-[calc(100%-1rem)]"
         >
           {[
             { label: 'Home', to: '/', icon: HomeIcon },
@@ -297,7 +291,7 @@ const Layout = () => {
                     }, 80);
                   }
                 }}
-                className={`flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-full text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-all ${
+                className={`flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
                   active
                     ? 'bg-gradient-to-r from-[#ff3366] via-rose-500 to-pink-600 text-white shadow-md shadow-[#ff3366]/30 border border-white/20'
                     : 'text-white/75 hover:text-white hover:bg-white/10'
