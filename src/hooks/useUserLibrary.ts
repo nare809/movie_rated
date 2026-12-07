@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { UserService, type UserMediaItem } from '../services/userService';
 import { useAuth } from '../context/AuthContext';
@@ -93,6 +93,12 @@ export const useUserLibrary = () => {
     mutationFn: (movieId: number) => UserService.removeFromWatched(user?.uid || null, movieId)
   });
 
+  const addWatchedMutate = addWatchedMutation.mutateAsync;
+  const addWatched = useCallback(
+    (media: MediaItem, rating?: number) => addWatchedMutate({ media, rating }),
+    [addWatchedMutate]
+  );
+
   return {
     favorites,
     watchlist,
@@ -107,7 +113,7 @@ export const useUserLibrary = () => {
     removeFavorite: removeFavoriteMutation.mutateAsync,
     addWatchlist: addWatchlistMutation.mutateAsync,
     removeWatchlist: removeWatchlistMutation.mutateAsync,
-    addWatched: (media: MediaItem, rating?: number) => addWatchedMutation.mutateAsync({ media, rating }),
+    addWatched,
     removeWatched: removeWatchedMutation.mutateAsync,
   };
 };

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { 
   Loader2, 
@@ -14,8 +14,6 @@ import { getMediaDetails, type MediaItem } from '../api/tmdb';
 import { STREAM_PROVIDERS, type StreamProvider } from '../constants/providers';
 import { useUserLibrary } from '../hooks/useUserLibrary';
 import SEO from '../components/common/SEO';
-
-const POOL_SIZE = 12;
 
 const Player = () => {
   const params = useParams();
@@ -41,9 +39,13 @@ const Player = () => {
   const mediaId = id ? parseInt(id, 10) : 0;
   const inWatchlist = isWatchlisted(mediaId);
 
-  // Auto-record to watched history when player starts playback
+  const recordedKeyRef = useRef<string | null>(null);
+
+  // Auto-record to watched history once per media playback
   useEffect(() => {
-    if (media && id) {
+    const key = `${type}-${id}-${season || ''}-${episode || ''}`;
+    if (media && id && recordedKeyRef.current !== key) {
+      recordedKeyRef.current = key;
       const mediaItem: MediaItem = {
         id: mediaId,
         title: media.title,
@@ -61,7 +63,7 @@ const Player = () => {
       addWatched(mediaItem, media.vote_average)
         .catch(e => console.error("Auto watched recording error", e));
     }
-  }, [media, id, type, mediaId, addWatched]);
+  }, [media, id, type, season, episode, mediaId, addWatched]);
 
   const handleToggleWatchlist = async () => {
     if (!media || !id) return;
@@ -87,41 +89,6 @@ const Player = () => {
   };
 
   const currentStreamUrl = selectedProvider.getUrl(type, id || '', season, episode);
-
-  const poolProviders = useMemo(() => STREAM_PROVIDERS.slice(0, POOL_SIZE), []);
-  const isSelectedInPool = useMemo(
-    () => poolProviders.some((p) => p.id === selectedProvider.id),
-    [poolProviders, selectedProvider.id]
-  );
-
-  // Warm up DNS/TLS connections for the top 12 pooled provider origins
-  useEffect(() => {
-    const origins = new Set<string>();
-    for (const provider of poolProviders) {
-      try {
-        origins.add(new URL(provider.getUrl('movie', '0')).origin);
-      } catch {
-        // Skip invalid URLs
-      }
-    }
-
-    const links: HTMLLinkElement[] = [];
-    for (const origin of origins) {
-      for (const rel of ['preconnect', 'dns-prefetch'] as const) {
-        const link = document.createElement('link');
-        link.rel = rel;
-        link.href = origin;
-        document.head.appendChild(link);
-        links.push(link);
-      }
-    }
-
-    return () => {
-      for (const link of links) {
-        link.remove();
-      }
-    };
-  }, [poolProviders]);
 
   useEffect(() => {
     setIsLoading(true);
@@ -199,36 +166,15 @@ const Player = () => {
             </p>
           </div>
         )}
-        {/* 12-Slot Persistent Preload Pool */}
-        {poolProviders.map((provider) => {
-          const isActive = provider.id === selectedProvider.id;
-          return (
-            <iframe
-              key={`preload-${provider.id}`}
-              src={isActive ? currentStreamUrl : 'about:blank'}
-              className={`absolute inset-0 w-full h-full border-none transition-opacity duration-200 ${
-                isActive ? 'z-10 opacity-100' : 'z-0 opacity-0 pointer-events-none'
-              }`}
-              allowFullScreen
-              onLoad={isActive ? () => setIsLoading(false) : undefined}
-              allow={isActive ? 'autoplay; encrypted-media; picture-in-picture' : ''}
-              title={`${media?.title || 'Media'} Player - ${selectedProvider.name}`}
-            />
-          );
-        })}
-
-        {/* 13th Fallback Iframe for servers outside the top 12 */}
-        {!isSelectedInPool && (
-          <iframe
-            key={`active-fallback-${selectedProvider.id}`}
-            src={currentStreamUrl}
-            className="absolute inset-0 w-full h-full border-none z-10 opacity-100"
-            allowFullScreen
-            onLoad={() => setIsLoading(false)}
-            allow="autoplay; encrypted-media; picture-in-picture"
-            title={`${media?.title || 'Media'} Player - ${selectedProvider.name}`}
-          />
-        )}
+        <iframe
+          key={currentStreamUrl}
+          src={currentStreamUrl}
+          className="w-full h-full border-none"
+          allowFullScreen
+          onLoad={() => setIsLoading(false)}
+          allow="autoplay; encrypted-media; picture-in-picture"
+          title={`${media?.title || 'Media'} Player - ${selectedProvider.name}`}
+        />
       </div>
 
       {/* Floating Server Warning Notice Banner */}
