@@ -122,11 +122,18 @@ const Player = () => {
       )}
 
       {/* Floating Top Controls: symmetrically anchored left and right of screen center */}
-      <header className="absolute top-0 left-0 right-0 z-40 pointer-events-none">
+      <header className="absolute top-0 left-0 right-0 z-50 pointer-events-none">
         {/* Close Button (Left of center "Select a server") */}
         <button
-          onClick={() => navigate(-1)}
-          className="pointer-events-auto absolute top-2.5 right-[calc(50%+90px)] group flex items-center justify-center w-[34px] h-[34px] rounded-lg bg-gradient-to-r from-blue-600/70 via-indigo-600/70 to-purple-600/70 hover:from-blue-500/90 hover:via-indigo-500/90 hover:to-purple-500/90 backdrop-blur-md border border-white/15 shadow-md text-white/90 hover:text-white transition-all duration-200 active:scale-95"
+          type="button"
+          onClick={() => {
+            if (window.history.length > 1) {
+              navigate(-1);
+            } else {
+              navigate(id ? `/${type}/${id}` : '/');
+            }
+          }}
+          className="pointer-events-auto cursor-pointer absolute top-2.5 right-[calc(50%+90px)] group flex items-center justify-center w-[34px] h-[34px] rounded-lg bg-gradient-to-r from-blue-600/70 via-indigo-600/70 to-purple-600/70 hover:from-blue-500/90 hover:via-indigo-500/90 hover:to-purple-500/90 backdrop-blur-md border border-white/15 shadow-md text-white/90 hover:text-white transition-all duration-200 active:scale-95"
           title="Close / Go Back"
         >
           <X className="w-4 h-4 transition-transform group-hover:rotate-90" />
